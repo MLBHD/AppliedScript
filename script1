@@ -7,67 +7,87 @@
 #
 # Author: Marvin Cabral Berg
 
-echo "=========================================="
-echo " SYSTEMINFO - LINUX"
-echo "=========================================="
-echo ""
+clear
+
+#Definierar färger och stil för utskrifter
+if [ -t 1 ]; then
+    BOLD="\033[1m"
+    CYAN="\033[36m"
+    GREEN="\033[32m"
+    YELLOW="\033[33m"
+    RESET="\033[0m"
+else
+    BOLD=""
+    CYAN=""
+    GREEN=""
+    YELLOW=""
+    RESET=""
+fi
+
+#Definierar en funktion för att skriva ut rubriker med färg och stil
+section() {
+    printf "\n${YELLOW}${BOLD}[+]${RESET} ${CYAN}${BOLD}--- %s ---${RESET}\n" "$1"
+}
+
+#Rubrik för hela skriptet
+header() {
+    printf "${GREEN}${BOLD}==========================================${RESET}\n"
+    printf "${GREEN}${BOLD} SYSTEMINFO - LINUX${RESET}\n"
+    printf "${GREEN}${BOLD}==========================================${RESET}\n"
+}
+
+header
 
 #ANVÄNDARE
 #Användare som har aktivt shell
-echo "[*] --- Användare med aktivt shell---"
+section "Användare med aktivt shell"
 cat /etc/passwd | grep "sh$"
 echo ""
 
 #Visar vilka grupper användaren tillhör
-echo "[*] --- Visar vilka grupper användaren tillhör ---" 
+section "Visar vilka grupper användaren tillhör"
 groups 
 echo ""
 
 #HÅRDVARU
 #Minnesanvändning
-echo "[*] --- Minnesanvändning ---"
+section "Minnesanvändning"
 free -h
 echo ""
 
 #Diskutrymme och användning
-echo "[*] --- Diskutrymme och användning ---"
+section "Diskutrymme och användning"
 df -a
-echo""
+echo ""
 
 #CPU-information (modeller, kärnor och trådar)
-echo "[*] --- CPU-information (modeller, kärnor och trådar) ---"
+section "CPU-information (modeller, kärnor och trådar)"
 lscpu
 echo ""
 
 #NÄTVERK
 #Alla nätverksgränssnitt och IP-adresser
-echo "[*] --- Alla nätverksgränssnitt och IP-adresser ---"
+section "Alla nätverksgränssnitt och IP-adresser"
 ip addr
 echo ""
 
 #Routingtabell
-echo "[*] --- Routingtabell ---"
+section "Routingtabell"
 ip route
 echo ""
 
 #PROGRAM OCH SYSTEM
 #Information om OS, kernel, arkitektur
-echo "[*] --- Information om OS, kernel, arkitektur ---"
+section "Information om OS, kernel, arkitektur"
 uname -a
 echo ""
 
 #Överblick över processer och resursanvändning
-echo "[*] --- Real-time överblick över processer och resursanvändning ---"
+section "Real-time överblick över processer och resursanvändning"
 ps
 echo ""
 
 #Aktiva/passiva tjänster (systemd)
-echo "[*] --- Aktiva/passiva tjänster (systemd) ---"
+section "Aktiva/passiva tjänster (systemd)"
 systemctl list-unit-files --type=service --state=enabled
 echo ""
-
-#Aktiva TCP/UDP-anslutningar och lyssnande tjänster
-#echo "[*] --- Aktiva TCP/UDP-anslutningar och lyssnande tjänster ---"
-#netstat -tulpn | grep ":80"
-#echo""
-
