@@ -1,0 +1,73 @@
+#!/bin/bash
+#
+# Detta skript samlar in grundläggande systeminformation (RECON)
+#
+# Kan användas för följande attacker:
+# [Skriv möjliga attacker ex. Privilegieeskalering via sårbar kernel]
+#
+# Author: Marvin Cabral Berg
+
+echo "=========================================="
+echo " SYSTEMINFO - LINUX"
+echo "=========================================="
+echo ""
+
+#ANVÄNDARE
+#Användare som har aktivt shell
+echo "[*] --- Användare med aktivt shell---"
+cat /etc/passwd | grep "sh$"
+echo ""
+
+#Visar vilka grupper användaren tillhör
+echo "[*] --- Visar vilka grupper användaren tillhör ---" 
+groups 
+echo ""
+
+#HÅRDVARU
+#Minnesanvändning
+echo "[*] --- Minnesanvändning ---"
+free -h
+echo ""
+
+#Diskutrymme och användning
+echo "[*] --- Diskutrymme och användning ---"
+df -a
+echo""
+
+#CPU-information (modeller, kärnor och trådar)
+echo "[*] --- CPU-information (modeller, kärnor och trådar) ---"
+lscpu
+echo ""
+
+#NÄTVERK
+#Alla nätverksgränssnitt och IP-adresser
+echo "[*] --- Alla nätverksgränssnitt och IP-adresser ---"
+ip addr
+echo ""
+
+#Routingtabell
+echo "[*] --- Routingtabell ---"
+ip route
+echo ""
+
+#PROGRAM OCH SYSTEM
+#Information om OS, kernel, arkitektur
+echo "[*] --- Information om OS, kernel, arkitektur ---"
+uname -a
+echo ""
+
+#Överblick över processer och resursanvändning
+echo "[*] --- Real-time överblick över processer och resursanvändning ---"
+ps
+echo ""
+
+#Aktiva/passiva tjänster (systemd)
+echo "[*] --- Aktiva/passiva tjänster (systemd) ---"
+systemctl list-unit-files --type=service --state=enabled
+echo ""
+
+#Aktiva TCP/UDP-anslutningar och lyssnande tjänster
+#echo "[*] --- Aktiva TCP/UDP-anslutningar och lyssnande tjänster ---"
+#netstat -tulpn | grep ":80"
+#echo""
+
