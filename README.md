@@ -1,0 +1,2 @@
+# Applied Script
+Dessa skript har tagits fram för kursen Applied Script vid Frans Schartau Handelsinstitut. Mitt första skript är en enkel bash-fil som skriver ut nödvändig information om systemet. Det innehåller 10 olika kommandon som visar uppgifter om användaren, program/system, nätverk och hårdvara. Nedan kan du se skriptet i terminalen. Det andra skriptet innehåller hash cracking för studier.
