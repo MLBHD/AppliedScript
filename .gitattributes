@@ -1,0 +1,2 @@
+# Bash-skript måste ha LF-radslut för att kunna köras i Linux
+*.sh text eol=lf

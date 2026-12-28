@@ -3,7 +3,11 @@
 # Detta skript samlar in grundläggande systeminformation (RECON)
 #
 # Kan användas för följande attacker:
-# [Skriv möjliga attacker ex. Privilegieeskalering via sårbar kernel]
+# - Privilegieeskalering via sårbar kernel (uname -a)
+# - Privilegieeskalering via gruppmedlemskap, t.ex. sudo (groups)
+# - Riktade attacker mot användare med inloggningsskal (/etc/passwd)
+# - Lateral förflyttning i nätverket (ip addr, ip route)
+# - Utnyttjande av sårbara tjänster (systemctl)
 #
 # Author: Marvin Cabral Berg
 
@@ -82,8 +86,8 @@ section "Information om OS, kernel, arkitektur"
 uname -a
 echo ""
 
-#Överblick över processer och resursanvändning
-section "Real-time överblick över processer och resursanvändning"
+#Ögonblicksbild av processer i den aktuella terminalen
+section "Processer i den aktuella terminalen"
 ps
 echo ""
 
