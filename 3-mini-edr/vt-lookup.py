@@ -11,6 +11,9 @@ Användning:
     python vt-lookup.py <SHA256_HASH>
     python vt-lookup.py            # frågar efter hashen interaktivt
 
+Nyckeln läses antingen från en riktig miljövariabel, eller från en .env-fil
+i samma katalog (kopiera .env.example till .env och fyll i din egen nyckel).
+
 Exempel:
     export VT_API_KEY="din_api_nyckel"          # Linux/macOS
     $env:VT_API_KEY = "din_api_nyckel"          # Windows PowerShell
@@ -32,10 +35,15 @@ EXIT_INTERRUPTED = 130
 VT_URL = "https://www.virustotal.com/api/v3/files/{}"
 
 try:
+    from dotenv import load_dotenv
     import requests
 except ImportError as error:
-    print(f"Error: saknar paketet '{error.name}'. Kör: pip install requests")
+    print(f"Error: saknar paketet '{error.name}'. Kör: pip install -r requirements.txt")
     sys.exit(EXIT_ENVIRONMENT)
+
+# Läser in .env (om den finns) så att VT_API_KEY blir en miljövariabel,
+# precis som en riktig export/$env: hade gjort
+load_dotenv()
 
 
 def is_valid_sha256(value):
