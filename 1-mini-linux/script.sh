@@ -95,3 +95,22 @@ echo ""
 section "Aktiva/passiva tjänster (systemd)"
 systemctl list-unit-files --type=service --state=enabled
 echo ""
+
+#PRIVILEGIEESKALERING
+#Kontrollerna nedan bygger på LinPEAS:
+#https://github.com/peass-ng/PEASS-ng/tree/master/linPEAS
+
+#SUID-filer körs med ägarens rättigheter, ofta root
+#Källa: linpeas.sh rad 23745:
+#  find $ROOT_FOLDER -perm -4000 -type f ! -path "/dev/*" 2>/dev/null
+#-xdev gör att andra filsystem, t.ex. Windows-disken i WSL, inte genomsöks
+section "SUID-filer"
+find / -xdev -perm -4000 -type f -exec ls -l {} + 2>/dev/null
+echo ""
+
+#Capabilities ger ett program vissa root-rättigheter utan SUID
+#Källa: linpeas.sh rad 24096:
+#  getcap -r / 2>/dev/null | head -n 51
+section "Filer med capabilities"
+getcap -r / 2>/dev/null | grep -v "^/mnt/" | head -n 50
+echo ""

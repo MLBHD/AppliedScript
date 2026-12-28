@@ -16,6 +16,19 @@ Ett Bash-skript för grundläggande systemrekognosering (recon) i Linux. Skripte
 | System | `uname -a` | OS, kernel och arkitektur |
 | System | `ps` | Processer i den aktuella terminalen |
 | System | `systemctl list-unit-files` | Tjänster som startar automatiskt |
+| Privilegieeskalering | `find / -perm -4000` | SUID-filer |
+| Privilegieeskalering | `getcap -r /` | Filer med capabilities |
+
+## Bonus 1: LinPEAS
+
+Jag körde [LinPEAS](https://github.com/peass-ng/PEASS-ng/tree/master/linPEAS) som vanlig användare, utan `sudo`, i Ubuntu på WSL. Sedan lade jag in två av kontrollerna i `script.sh`. Radnumren gäller den version av `linpeas.sh` som laddades ner 2026-12-28.
+
+| Kontroll | Rad i `linpeas.sh` | Varför den är intressant |
+|---|---|---|
+| `find $ROOT_FOLDER -perm -4000 -type f ! -path "/dev/*"` | 23745 | Ett SUID-program körs med ägarens rättigheter. Har ett root-ägt program en brist kan en vanlig användare bli root. |
+| `getcap -r /` | 24096 | Capabilities ger ett program delar av roots rättigheter. Fel capability på fel program kan utnyttjas för att bli root. |
+
+Att en fil visas betyder inte att den är sårbar. Till exempel är `passwd` och `sudo` SUID-program i en vanlig installation.
 
 ## Så kör du skriptet
 
