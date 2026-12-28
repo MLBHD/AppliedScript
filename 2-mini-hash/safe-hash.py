@@ -2,14 +2,14 @@
 # -*- -*- -*-
 
 """
-Password and Hash Generator (Very UNsecure version)
-Generates random numeric passwords and calculates their MD5 hashes.
+Safe Password and Hash Generator
+Generates cryptographically random numeric passwords and calculates their MD5 hashes.
 
-Author:        Frans Schartau
-Last Update:   2026-12-XX
+Author:        Marvin Cabral Berg
 
 WARNING!:
 MD5 is considered cryptographically broken and should not be used for security-critical applications.
+It is used here only to create a hash-cracking challenge (Applied Script, Övning 2).
 """
 
 import secrets
@@ -26,9 +26,9 @@ def generate_random_number_string():
     Example:
         '4738291650'  # Random 10-digit string
     """
-    # Använder random.choice för att välja siffror (hyfasd randomisering)
-    # Skapar en någorlunda enhetlig fördelning över alla möjliga 10-siffriga kombinationer
-    return ''.join(secrets.choice("0123456789") for X in range(PWD_LGT))
+    # Använder secrets.choice (kryptografiskt säker slump) för att välja siffror,
+    # till skillnad från random.choice som bygger på Mersenne Twister och är förutsägbar
+    return ''.join(secrets.choice("0123456789") for _ in range(PWD_LGT))
 
 def md5_hash(text):
     """
