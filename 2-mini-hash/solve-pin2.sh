@@ -1,19 +1,26 @@
 #!/bin/bash
-# Löser en MD5-hashad numerisk PIN-kod (t.ex. "Pin2 - SSM") med Hashcat
-# och en mask-attack.
+# Löser en hashad numerisk PIN-kod (t.ex. "Pin2 - SSM") med Hashcat och en
+# mask-attack. Algoritmen (MD5 eller SHA-1) avgörs automatiskt av hashens
+# längd, inte av vad källkoden råkar kalla sina variabler.
 #
-# Bakgrund: Källkoden för SSM:s Pin2-utmaning (Dev Tools -> Sources) visar
-# att PIN-koden hashas i webbläsaren med CryptoJS MD5-implementation.
-# Konstanterna 1732584193, 4023233417, 2562383102 och 271733878 i
-# _doReset() är standardkonstanterna A/B/C/D för MD5 (0x67452301, 0xefcdab89,
-# 0x98badcfe, 0x10325476), vilket avslöjar algoritmen. Ingen salt används.
+# Bakgrund: Källkoden för SSM:s Pin2-utmaning (Dev Tools -> Sources, func.js)
+# innehåller bland annat:
+#   var sha1 = CryptoJS.MD5;
+#   var md5  = CryptoJS.SHA1;
+# Variabelnamnen är alltså omkastade med flit: den som heter "sha1" är i
+# själva verket MD5-funktionen, och tvärtom. Att lita på namnen räcker
+# därför inte - den faktiska algoritmen avslöjas i stället av längden på
+# den hashade strängen (correctHash):
+#   32 hexadecimala tecken (128 bitar) = MD5
+#   40 hexadecimala tecken (160 bitar) = SHA-1
 # PIN-koden matas in via ett numeriskt tangentbord (0-9), vilket gör
-# nyckelrymden helt numerisk: 10^N möjliga koder för en PIN-kod på N siffror.
-# Det gör masken i Hashcat enkel: en siffra (?d) per position.
+# nyckelrymden helt numerisk: 10^N möjliga koder för en PIN-kod på N
+# siffror. Det gör masken i Hashcat enkel: en siffra (?d) per position.
 #
-# Användning: ./solve-pin2.sh <MD5_HASH> [PIN_LANGD]
-#   MD5_HASH   Hashen från utmaningen (hämtas manuellt via Dev Tools / nätverkstrafik,
+# Användning: ./solve-pin2.sh <HASH> [PIN_LANGD]
+#   HASH       Hashen från utmaningen (hämtas manuellt via Dev Tools / källkoden,
 #              hårdkodas inte här - inget facit finns i detta script).
+#              32 hex-tecken tolkas som MD5, 40 hex-tecken som SHA-1.
 #   PIN_LANGD  Antal siffror i PIN-koden (standard: 4).
 #              Justera om du i sidan ser en annan längd på PIN-fältet.
 
@@ -21,16 +28,35 @@ HASH="${1:-}"
 PIN_LGT="${2:-4}"
 
 if [ -z "$HASH" ]; then
-    echo "Användning: $0 <MD5_HASH> [PIN_LANGD]"
-    echo "Exempel:    $0 5f4dcc3b5aa765d61d8327deb882cf99 4"
+    echo "Användning: $0 <HASH> [PIN_LANGD]"
+    echo "Exempel (MD5,  32 tecken): $0 5f4dcc3b5aa765d61d8327deb882cf99 4"
+    echo "Exempel (SHA-1, 40 tecken): $0 356a192b7913b04c54574d18c28d46e6395428ab 4"
     exit 1
 fi
 
-# Kontrollera att hashen ser ut som MD5 (32 hexadecimala tecken)
-if ! [[ "$HASH" =~ ^[0-9a-fA-F]{32}$ ]]; then
-    echo "ERROR: '$HASH' ser inte ut som en giltig MD5-hash (32 hex-tecken)."
-    exit 1
-fi
+# Avgör algoritm från hashens längd, inte från variabelnamn i källkoden
+case "${#HASH}" in
+    32)
+        if ! [[ "$HASH" =~ ^[0-9a-fA-F]{32}$ ]]; then
+            echo "ERROR: '$HASH' innehåller tecken som inte är hexadecimala."
+            exit 1
+        fi
+        HASH_TYPE=0      # Hashcat-läge 0 = MD5
+        ALG_NAME="MD5"
+        ;;
+    40)
+        if ! [[ "$HASH" =~ ^[0-9a-fA-F]{40}$ ]]; then
+            echo "ERROR: '$HASH' innehåller tecken som inte är hexadecimala."
+            exit 1
+        fi
+        HASH_TYPE=100    # Hashcat-läge 100 = SHA-1
+        ALG_NAME="SHA-1"
+        ;;
+    *)
+        echo "ERROR: '$HASH' är ${#HASH} tecken långt. Förväntar 32 (MD5) eller 40 (SHA-1) hex-tecken."
+        exit 1
+        ;;
+esac
 
 if ! command -v hashcat &> /dev/null; then
     echo "ERROR: hashcat är inte installerat!"
@@ -44,18 +70,19 @@ for ((i = 0; i < PIN_LGT; i++)); do
     MASK="${MASK}?d"
 done
 
-echo "=== Hashcat MD5 PIN-cracker ==="
-echo "[*] Hash: $HASH"
-echo "[*] Mask: $MASK ($PIN_LGT siffror, nyckelrymd 10^$PIN_LGT)"
+echo "=== Hashcat PIN-cracker ==="
+echo "[*] Hash:      $HASH"
+echo "[*] Algoritm:  $ALG_NAME (avgjort av hashens längd på ${#HASH} tecken)"
+echo "[*] Mask:      $MASK ($PIN_LGT siffror, nyckelrymd 10^$PIN_LGT)"
 echo "=================="
 echo "[*] Startar hashcat ..."
 echo "=================="
 
-# Kör hashcat med en mask-attack (-a 3) i MD5-läge (-m 0)
-hashcat -m 0 -a 3 "$HASH" "$MASK" -O -w 3 --force
+# Kör hashcat med en mask-attack (-a 3)
+hashcat -m "$HASH_TYPE" -a 3 "$HASH" "$MASK" -O -w 3 --force
 
 echo "[!] Knäckt PIN-kod (--show):"
 echo "=================="
-hashcat -m 0 "$HASH" --show --force
+hashcat -m "$HASH_TYPE" "$HASH" --show --force
 echo "=================="
 echo "[*] Hashcat körning slutförd! Allt OK!"
