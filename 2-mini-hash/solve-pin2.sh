@@ -18,11 +18,17 @@
 # matats in (if (input.length >= 6)) och nollställer sedan input oavsett
 # resultat, så PIN-koden är alltid exakt 6 siffror - ingen gissningslek
 # behövs för längden. Det numeriska tangentbordet (0-9) gör nyckelrymden
-# 10^6 = 1 000 000 möjliga koder, vilket är trivialt snabbt att bruteforca.
+# 10^6 = 1 000 000 möjliga koder.
 #
-# Hashcat har ett inbyggt läge för just den här kombinationen:
-#   -m 4700  sha1(md5($pass))
-# så ingen egen implementation av den kedjade hashen behövs.
+# Bruteforce görs direkt i Python (hashlib) i stället för ett specifikt
+# Hashcat-läge. Anledningen är att CryptoJS skickar den inre hashen
+# vidare som ett WordArray (råa hash-bytes) till den yttre hashfunktionen,
+# och det är inte säkert vilket inbyggt Hashcat-läge som motsvarar exakt
+# den tolkningen. Med en nyckelrymd på bara 10^6 är en Python-bruteforce
+# klar på någon sekund ändå, så Hashcats hastighetsfördel behövs inte här.
+# Scriptet provar både den rimligaste tolkningen (råa hash-bytes) och ett
+# alternativ (hex-sträng av den inre hashen), så att rätt tolkning hittas
+# automatiskt utan att facit hårdkodas.
 #
 # Användning: ./solve-pin2.sh <HASH> [PIN_LANGD]
 #   HASH       Hashen från utmaningen (correctHash i func.js, 40 hex-tecken).
@@ -31,7 +37,6 @@
 
 HASH="${1:-}"
 PIN_LGT="${2:-6}"
-HASH_TYPE=4700   # Hashcat-läge 4700 = sha1(md5($pass))
 
 if [ -z "$HASH" ]; then
     echo "Användning: $0 <HASH> [PIN_LANGD]"
@@ -40,35 +45,61 @@ if [ -z "$HASH" ]; then
 fi
 
 if ! [[ "$HASH" =~ ^[0-9a-fA-F]{40}$ ]]; then
-    echo "ERROR: '$HASH' är ${#HASH} tecken långt. Förväntar 40 hex-tecken (sha1(md5(\$pass)))."
+    echo "ERROR: '$HASH' är ${#HASH} tecken långt. Förväntar 40 hex-tecken (sha1(md5(pin)))."
     exit 1
 fi
 
-if ! command -v hashcat &> /dev/null; then
-    echo "ERROR: hashcat är inte installerat!"
-    echo "Installera med: sudo apt install hashcat"
+if ! command -v python3 &> /dev/null; then
+    echo "ERROR: python3 krävs för att köra detta script."
     exit 1
 fi
 
-# Bygg en mask med PIN_LGT antal ?d (en siffra 0-9 per position)
-MASK=""
-for ((i = 0; i < PIN_LGT; i++)); do
-    MASK="${MASK}?d"
-done
-
-echo "=== Hashcat PIN-cracker: sha1(md5(PIN)) ==="
+echo "=== PIN-cracker: sha1(md5(PIN)) ==="
 echo "[*] Hash: $HASH"
-echo "[*] Läge: $HASH_TYPE (sha1(md5(\$pass)))"
-echo "[*] Mask: $MASK ($PIN_LGT siffror, nyckelrymd 10^$PIN_LGT)"
+echo "[*] Mask: $PIN_LGT siffror (nyckelrymd 10^$PIN_LGT)"
 echo "=================="
-echo "[*] Startar hashcat ..."
+echo "[*] Bruteforcar i Python (hashlib) ..."
 echo "=================="
 
-# Kör hashcat med en mask-attack (-a 3)
-hashcat -m "$HASH_TYPE" -a 3 "$HASH" "$MASK" -O -w 3 --force
+python3 - "$HASH" "$PIN_LGT" <<'PYEOF'
+import hashlib
+import itertools
+import sys
+import time
 
-echo "[!] Knäckt PIN-kod (--show):"
+target = sys.argv[1].lower()
+length = int(sys.argv[2])
+digits = "0123456789"
+
+start = time.time()
+found = None
+variant = None
+
+for combo in itertools.product(digits, repeat=length):
+    pin = "".join(combo)
+    md5_digest = hashlib.md5(pin.encode()).digest()
+
+    # Variant 1: den inre hashens råa bytes skickas vidare (vanligast med
+    # CryptoJS WordArray-beteende)
+    if hashlib.sha1(md5_digest).hexdigest() == target:
+        found, variant = pin, "råa MD5-bytes"
+        break
+
+    # Variant 2: den inre hashens hex-sträng hashas istället (fallback)
+    md5_hex = md5_digest.hex()
+    if hashlib.sha1(md5_hex.encode()).hexdigest() == target:
+        found, variant = pin, "MD5-hashens hex-sträng"
+        break
+
+elapsed = time.time() - start
+if found:
+    print(f"[+] PIN-kod knäckt: {found}")
+    print(f"[+] Tolkning som stämde: sha1({variant})")
+    print(f"[+] Tid: {elapsed:.2f} sekunder")
+else:
+    print(f"[-] Ingen PIN-kod hittades bland {10 ** length} möjliga ({elapsed:.2f} sekunder)")
+    sys.exit(1)
+PYEOF
+
 echo "=================="
-hashcat -m "$HASH_TYPE" "$HASH" --show --force
-echo "=================="
-echo "[*] Hashcat körning slutförd! Allt OK!"
+echo "[*] Körning slutförd!"
