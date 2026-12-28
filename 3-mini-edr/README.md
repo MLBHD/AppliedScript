@@ -66,3 +66,24 @@ Scriptet hanterar följande svar från VirusTotal:
 | 429 | Rate limit nådd (gratisnivån tillåter 4 anrop/minut, 500/dygn) | 5 |
 
 Prova gärna mot EICAR-hashen ovan (samma fil som `av-test.py` skapar) - den bör ge samma resultat som visas på VirusTotals webbsida.
+
+## Bonus 2: GitHub Actions CI Pipeline med ClamAV
+
+[`.github/workflows/malware-scan.yml`](../.github/workflows/malware-scan.yml) kör en ClamAV-genomsökning av hela repot vid varje push och pull request mot `main`. Workflowet installerar ClamAV, uppdaterar signaturerna och kör sedan `clamscan -r -i . --exclude-dir='^\.git$'`, som avslutas med felkod 1 om något flaggas, annars felkod 0.
+
+Ett repository ruleset på `main` kräver att jobbet `ClamAV Scan` passerar innan en pull request kan mergas:
+
+- **Target:** branch `main`
+- **Kräver:** pull request innan merge, samt att statuskontrollen `ClamAV Scan` är grön
+- **Bypass:** ingen, inte ens repo-ägaren
+
+### Verifiering med en test-pull request
+
+[PR #2](https://github.com/MLBHD/AppliedScript/pull/2) testade pipelinen end-to-end:
+
+1. En commit lade till en fil med EICAR-teststrängen på en separat branch (`security/clamav-pipeline-test`).
+2. Workflowet körde, `clamscan` hittade signaturen och jobbet misslyckades (exit 1). Pull requesten visades som blockerad (`mergeStateStatus: BLOCKED`) och kunde inte mergas.
+3. En uppföljande commit tog bort testfilen igen. Workflowet kördes om, `clamscan` hittade inget och jobbet blev grönt. Pull requesten gick tillbaka till mergeable (`mergeStateStatus: CLEAN`).
+4. Pull requesten mergades till `main`.
+
+Detta bekräftar att pipelinen fångar skadlig kod innan den når `main`, och att den misslyckade körningen inte av misstag kan mergas in ändå.
