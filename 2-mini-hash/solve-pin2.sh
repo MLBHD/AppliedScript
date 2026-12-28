@@ -1,67 +1,48 @@
 #!/bin/bash
-# Löser en hashad numerisk PIN-kod (t.ex. "Pin2 - SSM") med Hashcat och en
-# mask-attack. Algoritmen (MD5 eller SHA-1) avgörs automatiskt av hashens
-# längd, inte av vad källkoden råkar kalla sina variabler.
+# Löser SSM:s "Pin2"-utmaning: en 6-siffrig numerisk PIN-kod vars hash
+# jämförs mot ett hashvärde beräknat som SHA-1(MD5(PIN)) - en kedjad
+# (chained) hash, inte en enkel MD5 eller SHA-1 av själva PIN-koden.
 #
-# Bakgrund: Källkoden för SSM:s Pin2-utmaning (Dev Tools -> Sources, func.js)
-# innehåller bland annat:
-#   var sha1 = CryptoJS.MD5;
+# Bakgrund (från func.js, Dev Tools -> Sources):
+#   var correctHash = "724fbb..."; // 40 hex-tecken = SHA-1-längd
+#   var sha1 = CryptoJS.MD5;       // Namnen är omkastade med flit!
 #   var md5  = CryptoJS.SHA1;
-# Variabelnamnen är alltså omkastade med flit: den som heter "sha1" är i
-# själva verket MD5-funktionen, och tvärtom. Att lita på namnen räcker
-# därför inte - den faktiska algoritmen avslöjas i stället av längden på
-# den hashade strängen (correctHash):
-#   32 hexadecimala tecken (128 bitar) = MD5
-#   40 hexadecimala tecken (160 bitar) = SHA-1
-# PIN-koden matas in via ett numeriskt tangentbord (0-9), vilket gör
-# nyckelrymden helt numerisk: 10^N möjliga koder för en PIN-kod på N
-# siffror. Det gör masken i Hashcat enkel: en siffra (?d) per position.
-# Den exakta längden syns inte i källkoden, så om PIN_LANGD utelämnas
-# provar scriptet i stället längd 1, 2, 3 ... upp till MAX_LGT i tur och
-# ordning och stannar så fort en PIN-kod knäcks. Det visar samtidigt hur
-# snabbt nyckelrymden (10^N) växer och blir ohanterlig vid längre PIN-koder.
+#   function verifyPin(pin) {
+#       return md5(sha1(pin)).toString() === correctHash;
+#   }
+# Eftersom namnen är swappade beräknas i själva verket SHA1(MD5(pin)).
+# Att bara lita på variabelnamnen (eller bara på hashens längd) räcker
+# alltså inte - man måste läsa vilka funktioner som faktiskt anropas.
+#
+# Klickhanteraren i start() kontrollerar PIN-koden så fort 6 siffror har
+# matats in (if (input.length >= 6)) och nollställer sedan input oavsett
+# resultat, så PIN-koden är alltid exakt 6 siffror - ingen gissningslek
+# behövs för längden. Det numeriska tangentbordet (0-9) gör nyckelrymden
+# 10^6 = 1 000 000 möjliga koder, vilket är trivialt snabbt att bruteforca.
+#
+# Hashcat har ett inbyggt läge för just den här kombinationen:
+#   -m 4700  sha1(md5($pass))
+# så ingen egen implementation av den kedjade hashen behövs.
 #
 # Användning: ./solve-pin2.sh <HASH> [PIN_LANGD]
-#   HASH       Hashen från utmaningen (hämtas manuellt via Dev Tools / källkoden,
-#              hårdkodas inte här - inget facit finns i detta script).
-#              32 hex-tecken tolkas som MD5, 40 hex-tecken som SHA-1.
-#   PIN_LANGD  Antal siffror i PIN-koden. Om den utelämnas provas
-#              1 till MAX_LGT (standard 8) siffror i tur och ordning.
+#   HASH       Hashen från utmaningen (correctHash i func.js, 40 hex-tecken).
+#              Hårdkodas inte här - inget facit finns i detta script.
+#   PIN_LANGD  Antal siffror i PIN-koden (standard: 6, se motivering ovan).
 
 HASH="${1:-}"
-PIN_LGT="${2:-}"
-MAX_LGT="${MAX_LGT:-8}"
+PIN_LGT="${2:-6}"
+HASH_TYPE=4700   # Hashcat-läge 4700 = sha1(md5($pass))
 
 if [ -z "$HASH" ]; then
     echo "Användning: $0 <HASH> [PIN_LANGD]"
-    echo "Exempel (MD5,  32 tecken): $0 5f4dcc3b5aa765d61d8327deb882cf99 4"
-    echo "Exempel (SHA-1, 40 tecken): $0 356a192b7913b04c54574d18c28d46e6395428ab 4"
+    echo "Exempel: $0 724fbb027396e86ab68c116ad40fb9b6ebba09fb 6"
     exit 1
 fi
 
-# Avgör algoritm från hashens längd, inte från variabelnamn i källkoden
-case "${#HASH}" in
-    32)
-        if ! [[ "$HASH" =~ ^[0-9a-fA-F]{32}$ ]]; then
-            echo "ERROR: '$HASH' innehåller tecken som inte är hexadecimala."
-            exit 1
-        fi
-        HASH_TYPE=0      # Hashcat-läge 0 = MD5
-        ALG_NAME="MD5"
-        ;;
-    40)
-        if ! [[ "$HASH" =~ ^[0-9a-fA-F]{40}$ ]]; then
-            echo "ERROR: '$HASH' innehåller tecken som inte är hexadecimala."
-            exit 1
-        fi
-        HASH_TYPE=100    # Hashcat-läge 100 = SHA-1
-        ALG_NAME="SHA-1"
-        ;;
-    *)
-        echo "ERROR: '$HASH' är ${#HASH} tecken långt. Förväntar 32 (MD5) eller 40 (SHA-1) hex-tecken."
-        exit 1
-        ;;
-esac
+if ! [[ "$HASH" =~ ^[0-9a-fA-F]{40}$ ]]; then
+    echo "ERROR: '$HASH' är ${#HASH} tecken långt. Förväntar 40 hex-tecken (sha1(md5(\$pass)))."
+    exit 1
+fi
 
 if ! command -v hashcat &> /dev/null; then
     echo "ERROR: hashcat är inte installerat!"
@@ -69,47 +50,25 @@ if ! command -v hashcat &> /dev/null; then
     exit 1
 fi
 
-# Vilka PIN-längder ska provas? Antingen bara den angivna längden,
-# eller 1 till MAX_LGT i tur och ordning om ingen längd gavs.
-if [ -n "$PIN_LGT" ]; then
-    LENGTHS=("$PIN_LGT")
-else
-    LENGTHS=()
-    for ((n = 1; n <= MAX_LGT; n++)); do
-        LENGTHS+=("$n")
-    done
-fi
-
-echo "=== Hashcat PIN-cracker ==="
-echo "[*] Hash:     $HASH"
-echo "[*] Algoritm: $ALG_NAME (avgjort av hashens längd på ${#HASH} tecken)"
-echo "[*] Provar PIN-längder: ${LENGTHS[*]}"
-echo "=================="
-
-for LEN in "${LENGTHS[@]}"; do
-    # Bygg en mask med LEN antal ?d (en siffra 0-9 per position)
-    MASK=""
-    for ((i = 0; i < LEN; i++)); do
-        MASK="${MASK}?d"
-    done
-
-    echo "[*] Provar PIN-längd $LEN (mask $MASK, nyckelrymd 10^$LEN) ..."
-    hashcat -m "$HASH_TYPE" -a 3 "$HASH" "$MASK" -O -w 3 --force
-
-    RESULT=$(hashcat -m "$HASH_TYPE" "$HASH" --show --force 2>/dev/null)
-    if [ -n "$RESULT" ]; then
-        echo "=================="
-        echo "[+] PIN-kod knäckt vid längd $LEN:"
-        echo "$RESULT"
-        echo "=================="
-        echo "[*] Hashcat körning slutförd! Allt OK!"
-        exit 0
-    fi
-
-    echo "[-] Ingen träff vid längd $LEN, provar nästa längd ..."
-    echo "=================="
+# Bygg en mask med PIN_LGT antal ?d (en siffra 0-9 per position)
+MASK=""
+for ((i = 0; i < PIN_LGT; i++)); do
+    MASK="${MASK}?d"
 done
 
-echo "ERROR: Ingen PIN-kod hittades för längderna: ${LENGTHS[*]}"
-echo "Höj MAX_LGT (miljövariabel) om PIN-koden kan vara längre, t.ex.: MAX_LGT=10 $0 $HASH"
-exit 1
+echo "=== Hashcat PIN-cracker: sha1(md5(PIN)) ==="
+echo "[*] Hash: $HASH"
+echo "[*] Läge: $HASH_TYPE (sha1(md5(\$pass)))"
+echo "[*] Mask: $MASK ($PIN_LGT siffror, nyckelrymd 10^$PIN_LGT)"
+echo "=================="
+echo "[*] Startar hashcat ..."
+echo "=================="
+
+# Kör hashcat med en mask-attack (-a 3)
+hashcat -m "$HASH_TYPE" -a 3 "$HASH" "$MASK" -O -w 3 --force
+
+echo "[!] Knäckt PIN-kod (--show):"
+echo "=================="
+hashcat -m "$HASH_TYPE" "$HASH" --show --force
+echo "=================="
+echo "[*] Hashcat körning slutförd! Allt OK!"
