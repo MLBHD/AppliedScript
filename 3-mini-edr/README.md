@@ -1,16 +1,36 @@
 # 3-mini-edr
 
-I denna övning så får man experimentera med EICAR signaturen. Enligt skärmdumpen som finns med så kan vi se att scriptet som kör och skapar EICAR strängen hittas av Windows Defender och vidtar åtgärd. EICAR är inte skadlig, den har endast en signatur som kan efterlikna virus. Den är gjord för att testa AV/EDR.
+I denna övning får man experimentera med EICAR-signaturen. Scriptet skapar en fil med EICAR-strängen, som är en standardiserad, helt ofarlig testsignatur som alla antivirusprogram förväntas känna igen och reagera på.
 
-Windows Defender lyckas att se att det är EICAR som har trädit i kraft. Däremot säger den att programmet är farligt och kan sprida sig. Men enligt VirusTotal så är det inte farligt och skadligt utan endast ett test.
+Windows Defender upptäckte EICAR-filen direkt och satte den i karantän:
 
-## av_test.py
-Pyton-skriptet av_test.py är grunden till testet. Den kontrollerar OS (kan endast köra på Windows), beräknar SHA256-hashen, skapar EICAR-testfil och verifierar AV/EDR respons.
+- **Hotnamn:** `Virus:DOS/EICAR_Test_File`
+- **Åtgärd:** Karantän (`Åtgärd: Karantän` i Event ID 1117)
 
-## get-telemetry.ps1
+På VirusTotal flaggas filens SHA-256-hash som skadlig av de allra flesta motorerna (65/67 i min körning). Det är förväntat och korrekt - EICAR är designad för att alla AV/EDR-lösningar ska känna igen och flagga den som ett virus, trots att innehållet är helt ofarligt och aldrig kan skada systemet.
 
-PowerShell-skriptet get-telemetry.ps1 hämtar Event ID 1116 och 1117 från Windows Defender-loggen. Den visar information om händelsen.
+## Filer
 
-Nedan kan ni se skriptet som körs, Event ID loggen, SHA256-hashen på VirusTotal och sedan Windows Defender.
+| Fil | Beskrivning |
+|---|---|
+| `av-test.py` | Kontrollerar OS (kan bara köra på Windows), beräknar SHA-256-hashen, skapar EICAR-testfilen och verifierar om filen fortfarande finns kvar efter en kort fördröjning. |
+| `get-telemetry.ps1` | Hämtar de senaste Event ID 1116 (detektion) och 1117 (åtgärd) från Windows Defender-loggen. |
+| `dump.png` | Skärmdump som visar båda scripten köras, Event ID 1116/1117 i loggen, SHA-256-hashen på VirusTotal och Windows Defenders skyddshistorik. |
+
+## Så kör du skripten
+
+Körs i PowerShell på Windows, med Python 3 installerat.
+
+```powershell
+python av-test.py
+```
+
+Vänta några sekunder så att Windows Defender hinner reagera, kör sedan:
+
+```powershell
+.\get-telemetry.ps1
+```
+
+ Varning: Kör inte detta i en produktionsmiljö med central loggning eller aktiv XDR - det kan trigga larm eller notifieringar till en SOC/NOC, även om EICAR-filen i sig är helt ofarlig.
 
 ![EICAR](dump.png)

@@ -26,15 +26,23 @@ else:
 # Använd raw string (r"...") så att \P bevaras exakt byte för byte
 EICAR_STR = r"X5O!P%@AP[4\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*"
 
-# Spara EICAR sträng i text fil
-output_file = Path(__file__).with_name("AV-TEST-NOT-DANGEROUS.txt")
-output_file.write_text(EICAR_STR, encoding="ascii")
-print(f"[*] EICAR test string written to {output_file}")
-
-# Beräkna SHA-256 IOC och skriv ut en klickbar länk till VirusTotal
+# Beräkna SHA-256 IOC och skriv ut en klickbar länk till VirusTotal, innan filen skrivs till disk
 SHA256_HASH = hashlib.sha256(EICAR_STR.encode("utf-8")).hexdigest()
 print(f"[*] EICAR SHA-256 : {SHA256_HASH}")
 print(f"[*] VirusTotal    : https://www.virustotal.com/gui/file/{SHA256_HASH}")
+
+# Spara EICAR-strängen i en textfil
+output_file = Path(__file__).with_name("AV-TEST-NOT-DANGEROUS.txt")
+
+try:
+    output_file.write_text(EICAR_STR, encoding="ascii")
+    print(f"[*] EICAR test string written to {output_file}")
+except OSError as e:
+    # AV/EDR kan blockera filskapandet direkt, istället för att karantänsätta den i efterhand
+    print(f"[!!!] Filen kunde inte skapas: {e}")
+    print("[!!!] AV/EDR har troligen blockerat filen direkt vid skrivning.")
+    print("[---] Din AV/EDR-lösning är helt fungerande och skyddar mot kända virus-signaturer.")
+    sys.exit(0)
 
 time.sleep(3)
 
