@@ -62,14 +62,21 @@ Scriptet knäckte koden på under 2 sekunder, och koden gav `CORRECT!` på utman
 
 ## Bonus 2: Ordlisteattack mot yescrypt med John the Ripper
 
-`solve-shadow-john.sh` extraherar användarnamn och hashsträng ur en eller flera `/etc/shadow`-poster (från den riktiga systemfilen, en egen fil, eller en citerad rad), slår ihop dem med `/etc/passwd` via `unshadow` när det är möjligt, och kör sedan John the Ripper med ordlistan `rockyou.txt` mot hashen.
+`solve-shadow-john.sh` extraherar användarnamn och hashsträng ur en `/etc/shadow`-post (den riktiga systemfilen, en egen fil, eller en citerad rad), slår ihop dem med `/etc/passwd` via `unshadow` när det är möjligt, och kör sedan John the Ripper med ordlistan `rockyou.txt` mot hashen.
 
 ```bash
+sudo useradd -m -s /bin/bash kali
+echo "kali:kali" | sudo chpasswd
+
 chmod +x solve-shadow-john.sh
 ./solve-shadow-john.sh
 ```
 
-Utan argument körs scriptet mot det riktiga `/etc/shadow` (kräver sudo). Det går även att ange en egen fil eller en enstaka shadow-rad som första argument, och en annan ordlista som andra argument.
+Utan argument körs scriptet mot det riktiga `/etc/shadow`, men **bara mot en specifik testanvändare** (standard `kali`), inte hela systemet - annars hade man oavsiktligt startat en ordlisteattack mot sitt eget riktiga lösenord också, vilket varken är meningen eller snabbt (yescrypt är designad för att vara långsam att testa). Det går att ange en egen fil eller en enstaka shadow-rad som första argument, en annan ordlista som andra argument, och ett annat användarnamn som tredje argument.
+
+John anropas med `--format=crypt`, eftersom John the Ripper saknar ett namngivet yescrypt-läge. `$y$`-hashar hanteras i stället av det generiska `crypt`-läget, som anropar systemets egen `crypt(3)`-funktion. Utan `--format=crypt` rapporterar John `No password hashes loaded` trots att hashen hittas och extraheras korrekt.
+
+Testat mot `kali:kali` med den riktiga `rockyou.txt` (rensat potfile för en ärlig mätning): knäckt på 10 minuter och 20 sekunder.
 
 # PWNED 
 The passwords in my_passwords was pwned!!!
