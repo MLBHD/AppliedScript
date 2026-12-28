@@ -16,16 +16,21 @@
 # PIN-koden matas in via ett numeriskt tangentbord (0-9), vilket gör
 # nyckelrymden helt numerisk: 10^N möjliga koder för en PIN-kod på N
 # siffror. Det gör masken i Hashcat enkel: en siffra (?d) per position.
+# Den exakta längden syns inte i källkoden, så om PIN_LANGD utelämnas
+# provar scriptet i stället längd 1, 2, 3 ... upp till MAX_LGT i tur och
+# ordning och stannar så fort en PIN-kod knäcks. Det visar samtidigt hur
+# snabbt nyckelrymden (10^N) växer och blir ohanterlig vid längre PIN-koder.
 #
 # Användning: ./solve-pin2.sh <HASH> [PIN_LANGD]
 #   HASH       Hashen från utmaningen (hämtas manuellt via Dev Tools / källkoden,
 #              hårdkodas inte här - inget facit finns i detta script).
 #              32 hex-tecken tolkas som MD5, 40 hex-tecken som SHA-1.
-#   PIN_LANGD  Antal siffror i PIN-koden (standard: 4).
-#              Justera om du i sidan ser en annan längd på PIN-fältet.
+#   PIN_LANGD  Antal siffror i PIN-koden. Om den utelämnas provas
+#              1 till MAX_LGT (standard 8) siffror i tur och ordning.
 
 HASH="${1:-}"
-PIN_LGT="${2:-4}"
+PIN_LGT="${2:-}"
+MAX_LGT="${MAX_LGT:-8}"
 
 if [ -z "$HASH" ]; then
     echo "Användning: $0 <HASH> [PIN_LANGD]"
@@ -64,25 +69,47 @@ if ! command -v hashcat &> /dev/null; then
     exit 1
 fi
 
-# Bygg en mask med PIN_LGT antal ?d (en siffra 0-9 per position)
-MASK=""
-for ((i = 0; i < PIN_LGT; i++)); do
-    MASK="${MASK}?d"
-done
+# Vilka PIN-längder ska provas? Antingen bara den angivna längden,
+# eller 1 till MAX_LGT i tur och ordning om ingen längd gavs.
+if [ -n "$PIN_LGT" ]; then
+    LENGTHS=("$PIN_LGT")
+else
+    LENGTHS=()
+    for ((n = 1; n <= MAX_LGT; n++)); do
+        LENGTHS+=("$n")
+    done
+fi
 
 echo "=== Hashcat PIN-cracker ==="
-echo "[*] Hash:      $HASH"
-echo "[*] Algoritm:  $ALG_NAME (avgjort av hashens längd på ${#HASH} tecken)"
-echo "[*] Mask:      $MASK ($PIN_LGT siffror, nyckelrymd 10^$PIN_LGT)"
-echo "=================="
-echo "[*] Startar hashcat ..."
+echo "[*] Hash:     $HASH"
+echo "[*] Algoritm: $ALG_NAME (avgjort av hashens längd på ${#HASH} tecken)"
+echo "[*] Provar PIN-längder: ${LENGTHS[*]}"
 echo "=================="
 
-# Kör hashcat med en mask-attack (-a 3)
-hashcat -m "$HASH_TYPE" -a 3 "$HASH" "$MASK" -O -w 3 --force
+for LEN in "${LENGTHS[@]}"; do
+    # Bygg en mask med LEN antal ?d (en siffra 0-9 per position)
+    MASK=""
+    for ((i = 0; i < LEN; i++)); do
+        MASK="${MASK}?d"
+    done
 
-echo "[!] Knäckt PIN-kod (--show):"
-echo "=================="
-hashcat -m "$HASH_TYPE" "$HASH" --show --force
-echo "=================="
-echo "[*] Hashcat körning slutförd! Allt OK!"
+    echo "[*] Provar PIN-längd $LEN (mask $MASK, nyckelrymd 10^$LEN) ..."
+    hashcat -m "$HASH_TYPE" -a 3 "$HASH" "$MASK" -O -w 3 --force
+
+    RESULT=$(hashcat -m "$HASH_TYPE" "$HASH" --show --force 2>/dev/null)
+    if [ -n "$RESULT" ]; then
+        echo "=================="
+        echo "[+] PIN-kod knäckt vid längd $LEN:"
+        echo "$RESULT"
+        echo "=================="
+        echo "[*] Hashcat körning slutförd! Allt OK!"
+        exit 0
+    fi
+
+    echo "[-] Ingen träff vid längd $LEN, provar nästa längd ..."
+    echo "=================="
+done
+
+echo "ERROR: Ingen PIN-kod hittades för längderna: ${LENGTHS[*]}"
+echo "Höj MAX_LGT (miljövariabel) om PIN-koden kan vara längre, t.ex.: MAX_LGT=10 $0 $HASH"
+exit 1
